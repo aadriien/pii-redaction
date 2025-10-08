@@ -17,6 +17,7 @@ python = ">=3.10,<3.14"
 requests = "^2.31.0"
 python-dotenv = "^1.0.0"
 presidio-analyzer = "^2.2.360"
+pytest = "^8.4.2"
 
 
 [build-system]

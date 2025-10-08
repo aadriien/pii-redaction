@@ -4,9 +4,10 @@ POETRY ?= poetry
 VENV_DIR = .venv
 PYTHON_VERSION = python3
 
-.PHONY: setup run redact query unredact
+.PHONY: setup run redact query unredact tests
 
 all: setup run 
+
 
 # Install Poetry dependencies & set up venv
 setup:
@@ -30,6 +31,9 @@ query:
 unredact:
 	@$(POETRY) run python src/unredact_response.py
 
+
+tests:
+	@$(POETRY) run python -m pytest tests/ -v
 
 
 clean:
