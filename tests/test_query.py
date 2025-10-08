@@ -38,7 +38,8 @@ class TestLLMQuery:
         
         result = self.llm.send_request(
             system_prompt="You are a helpful assistant.",
-            user_prompt="How are you today?"
+            user_prompt="How are you today?",
+            stream=False
         )
         
         # Verify the request was made correctly
@@ -142,6 +143,129 @@ class TestLLMQuery:
         
         with pytest.raises(ValueError, match="OPENAI_API_KEY must be set in .env"):
             load_credentials()
+    
+    @patch('requests.post')
+    def test_send_request_streaming_enabled(self, mock_post):
+        """Test streaming request returns generator"""
+        # Mock streaming response
+        mock_response = Mock()
+        mock_response.iter_lines.return_value = [
+            b'data: {"choices": [{"delta": {"content": "Hello"}}]}',
+            b'data: {"choices": [{"delta": {"content": " there!"}}]}',
+            b'data: [DONE]'
+        ]
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+        
+        result = self.llm.send_request(
+            system_prompt="Test system",
+            user_prompt="Test user",
+            stream=True
+        )
+        
+        # Verify it's a generator
+        chunks = list(result)
+        assert chunks == ["Hello", " there!"]
+        
+        # Verify streaming was enabled in request
+        call_args = mock_post.call_args
+        assert call_args[1]["json"]["stream"] is True
+        assert call_args[1]["stream"] is True
+    
+    @patch('requests.post')
+    def test_send_request_streaming_disabled(self, mock_post):
+        """Test non-streaming request returns JSON response"""
+        mock_response = Mock()
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "Complete response"}}]
+        }
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+        
+        result = self.llm.send_request(
+            system_prompt="Test system",
+            user_prompt="Test user",
+            stream=False
+        )
+        
+        # Verify it's a dict, not a generator
+        assert isinstance(result, dict)
+        assert result["choices"][0]["message"]["content"] == "Complete response"
+        
+        # Verify streaming was disabled in request
+        call_args = mock_post.call_args
+        assert call_args[1]["json"]["stream"] is False
+        assert call_args[1]["stream"] is False
+    
+    @patch('requests.post')
+    def test_streaming_chunks_parsing(self, mock_post):
+        """Test streaming response chunk parsing handles various formats"""
+        mock_response = Mock()
+        mock_response.iter_lines.return_value = [
+            b'data: {"choices": [{"delta": {"content": "First"}}]}',
+            b'data: {"choices": [{"delta": {}}]}',  # Empty delta
+            b'data: {"choices": [{"delta": {"content": ""}}]}',  # Empty content
+            b'data: {"choices": [{"delta": {"content": " chunk"}}]}',
+            b'data: invalid json',  # Invalid JSON should be ignored
+            b'data: {"choices": [{"delta": {"content": "!"}}]}',
+            b'data: [DONE]'
+        ]
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+        
+        result = self.llm.send_request(
+            system_prompt="Test",
+            user_prompt="Test",
+            stream=True
+        )
+        
+        chunks = list(result)
+        # Should only get chunks with actual content, ignoring empty/invalid ones
+        assert chunks == ["First", " chunk", "!"]
+    
+    @patch('requests.post')
+    def test_streaming_network_error(self, mock_post):
+        """Test streaming request with network error"""
+        mock_post.side_effect = requests.exceptions.ConnectionError("Stream connection failed")
+        
+        result = self.llm.send_request(
+            system_prompt="Test",
+            user_prompt="Test",
+            stream=True
+        )
+        
+        # Should return error dict, not generator
+        assert isinstance(result, dict)
+        assert "error" in result
+        assert "Stream connection failed" in result["error"]
+    
+    @patch('requests.post')
+    def test_streaming_partial_tokens(self, mock_post):
+        """Test streaming handles partial token scenarios like redacted PII"""
+        mock_response = Mock()
+        # Simulate chunks that might split redacted tokens
+        mock_response.iter_lines.return_value = [
+            b'data: {"choices": [{"delta": {"content": "Contact "}}]}',
+            b'data: {"choices": [{"delta": {"content": "EMAIL_"}}]}',
+            b'data: {"choices": [{"delta": {"content": "0001"}}]}',
+            b'data: {"choices": [{"delta": {"content": " for help"}}]}',
+            b'data: [DONE]'
+        ]
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+        
+        result = self.llm.send_request(
+            system_prompt="Test",
+            user_prompt="Test",
+            stream=True
+        )
+        
+        chunks = list(result)
+        assert chunks == ["Contact ", "EMAIL_", "0001", " for help"]
+        
+        # Reconstruct full response
+        full_response = "".join(chunks)
+        assert full_response == "Contact EMAIL_0001 for help"
 
 
 if __name__ == "__main__":
