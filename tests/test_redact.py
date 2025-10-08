@@ -1,4 +1,5 @@
 import pytest
+
 from src.redact_pii import PIIRedactor
 
 

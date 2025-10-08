@@ -2,6 +2,7 @@ import pytest
 import requests
 
 from unittest.mock import Mock, patch
+
 from src.query_llm import LLMQuery, load_credentials, BASE_URL
 
 
