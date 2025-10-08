@@ -1,0 +1,25 @@
+[tool.poetry]
+package-mode = false
+
+
+[project]
+name = "pii-redaction"
+version = "0.1.0"
+description = "PII Redaction"
+authors = [
+    {name = "aadriien",email = "adriienlynch@gmail.com"}
+]
+readme = "README.md"
+
+
+[tool.poetry.dependencies]
+python = ">=3.10,<3.14"
+requests = "^2.31.0"
+python-dotenv = "^1.0.0"
+presidio-analyzer = "^2.2.360"
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
