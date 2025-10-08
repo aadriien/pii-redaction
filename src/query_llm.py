@@ -6,6 +6,7 @@
 
 
 import os
+import json
 import requests
 
 from dotenv import load_dotenv
@@ -22,7 +23,7 @@ class LLMQuery:
         self.base_url = base_url
         
 
-    def send_request(self, system_prompt, user_prompt, model=MODEL):
+    def send_request(self, system_prompt, user_prompt, model=MODEL, stream=True):
         """Send request to LLM API with system and user prompts"""
         
         headers = {
@@ -35,20 +36,51 @@ class LLMQuery:
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
-            ]
+            ],
+            "stream": stream
         }
         
         try:
             response = requests.post(
                 f"{self.base_url}/chat/completions",
                 headers=headers,
-                json=payload
+                json=payload,
+                stream=stream
             )
             response.raise_for_status()
-            return response.json()
+            
+            if stream:
+                return self._stream_chunks(response)
+            else:
+                return response.json()
             
         except requests.exceptions.RequestException as e:
             return {"error": str(e)}
+    
+
+    def _stream_chunks(self, response):
+        """Generator that yields streaming chunks from API"""
+        
+        for line in response.iter_lines():
+            if line:
+                line = line.decode('utf-8')
+
+                if line.startswith('data: '):
+                    data = line[6:] # remove 'data: ' prefix
+                    if data == '[DONE]':
+                        break
+
+                    try:
+                        chunk = json.loads(data)
+                        if 'choices' in chunk and len(chunk['choices']) > 0:
+                            delta = chunk['choices'][0].get('delta', {})
+                            content = delta.get('content', '')
+                            
+                            if content:
+                                yield content
+                                
+                    except json.JSONDecodeError:
+                        continue
             
 
     def get_response_text(self, response):
