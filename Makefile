@@ -19,7 +19,10 @@ setup:
 		$(POETRY) install --no-root --quiet; \
 	fi
 
-run: redact
+
+# Process full pipeline, with all 3 steps
+run: 
+	@$(POETRY) run python src/main.py
 
 
 redact:
@@ -32,6 +35,7 @@ unredact:
 	@$(POETRY) run python src/unredact_response.py
 
 
+# Run tests for each step in pipeline
 tests:
 	@$(POETRY) run python -m pytest tests/ -v
 
